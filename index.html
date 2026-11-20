@@ -2333,6 +2333,12 @@ function getB2Names() {
   try { return JSON.parse(localStorage.getItem(B2NAMES_KEY) || '{}') || {}; } catch(e) { return {}; }
 }
 function getB2Name(url) { return getB2Names()[url] || ''; }
+// Tri alphabétique français des morceaux B2, sur le nom affiché :
+// majuscules et accents ignorés, nombres dans l'ordre naturel (2 avant 10)
+const _b2Collator = new Intl.Collator('fr', { sensitivity: 'base', numeric: true });
+function sortB2Episodes(eps) {
+  return eps.sort((a, b) => _b2Collator.compare(a.title || '', b.title || ''));
+}
 // Nom d'origine = nom du fichier, tiré de l'adresse B2
 function b2FileName(url) {
   try { return decodeURIComponent(String(url).split('/').pop()); } catch(e) { return String(url).split('/').pop(); }
@@ -2354,7 +2360,7 @@ function setB2Name(url, name) {
   const title = names[url] || original;
   const fix = arr => (arr || []).forEach(e => { if (e && e.url === url) e.title = title; });
   // Listes en mémoire
-  Object.values(b2FolderCache).forEach(fix);
+  Object.values(b2FolderCache).forEach(arr => { fix(arr); sortB2Episodes(arr); });
   fix(currentEpisodes); fix(window._renderedEps);
   // File d'attente et historique enregistrés
   try { const q = getQueue(); fix(q); localStorage.setItem(QUEUE_KEY, JSON.stringify(q)); } catch(e) {}
@@ -2473,6 +2479,7 @@ async function loadB2Folder(folder, idx) {
       isB2: true,
       folderName: folder.name,
     }));
+    sortB2Episodes(eps); // ordre alphabétique (nom choisi s'il existe)
     b2FolderCache[prefix] = eps;
     render(eps);
   } catch(e) {
