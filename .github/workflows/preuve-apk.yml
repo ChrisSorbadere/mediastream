@@ -16,7 +16,7 @@ on:
           - io.github.chrissorbadere.kiosque
           - io.github.chrissorbadere.meslocations
           - io.github.chrissorbadere.mesjeux
-          - io.github.chrissorbadere.twa
+          - io.github.chrissorbadere.twa   # Agenda Cours
       nom_fichier:
         description: "Nom du fichier demandé par la console (ex. celui du snippet)"
         required: true
@@ -62,14 +62,15 @@ jobs:
 
       - name: Signature avec la clé PWABuilder
         env:
-          KS: ${{ secrets.PREUVE_KEYSTORE_BASE64 }}
-          KP: ${{ secrets.PREUVE_KEYSTORE_PASSWORD }}
-          KEYP: ${{ secrets.PREUVE_KEY_PASSWORD }}
-          ALIAS: ${{ secrets.PREUVE_KEY_ALIAS }}
+          # Agenda Cours (paquet twa) a sa propre clé PWABuilder ; les autres partagent la même.
+          KS: ${{ inputs.paquet == 'io.github.chrissorbadere.twa' && secrets.PREUVE_AGENDA_KEYSTORE_BASE64 || secrets.PREUVE_KEYSTORE_BASE64 }}
+          KP: ${{ inputs.paquet == 'io.github.chrissorbadere.twa' && secrets.PREUVE_AGENDA_KEYSTORE_PASSWORD || secrets.PREUVE_KEYSTORE_PASSWORD }}
+          KEYP: ${{ inputs.paquet == 'io.github.chrissorbadere.twa' && secrets.PREUVE_AGENDA_KEY_PASSWORD || secrets.PREUVE_KEY_PASSWORD }}
+          ALIAS: my-key-alias
           PAQUET: ${{ inputs.paquet }}
         run: |
-          if [ -z "$KS" ] || [ -z "$KP" ] || [ -z "$ALIAS" ]; then
-            echo "::error::Secrets PREUVE_KEYSTORE_BASE64, PREUVE_KEYSTORE_PASSWORD, PREUVE_KEY_ALIAS (et PREUVE_KEY_PASSWORD) manquants"; exit 1; fi
+          if [ -z "$KS" ] || [ -z "$KP" ]; then
+            echo "::error::Secrets de la clé manquants (voir Secrets-preuve-PWABuilder.txt)"; exit 1; fi
           [ -n "$KEYP" ] || KEYP="$KP"
           echo "$KS" | base64 -d > w/cle.keystore
           export KP KEYP
