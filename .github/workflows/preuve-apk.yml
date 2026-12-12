@@ -1,0 +1,83 @@
+# Fabrique un petit APK « de preuve » pour l'Android Developer Console :
+# il porte le nom de paquet d'une appli PWABuilder, contient le fichier (snippet)
+# donné par la console dans son dossier assets, et il est signé avec la clé PWABuilder.
+# Lancement : onglet Actions › « APK de preuve » › Run workflow.
+name: APK de preuve
+
+on:
+  workflow_dispatch:
+    inputs:
+      paquet:
+        description: "Nom de paquet à prouver"
+        type: choice
+        options:
+          - io.github.chrissorbadere.mediastream
+          - io.github.chrissorbadere.suivicours
+          - io.github.chrissorbadere.kiosque
+          - io.github.chrissorbadere.meslocations
+          - io.github.chrissorbadere.mesjeux
+          - io.github.chrissorbadere.twa
+      nom_fichier:
+        description: "Nom du fichier demandé par la console (ex. celui du snippet)"
+        required: true
+        type: string
+      contenu:
+        description: "Contenu du snippet (vide = utiliser preuve/<nom du fichier> du dépôt)"
+        required: false
+        type: string
+
+jobs:
+  preuve:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Fichier de preuve
+        env:
+          NOM: ${{ inputs.nom_fichier }}
+          CONTENU: ${{ inputs.contenu }}
+        run: |
+          case "$NOM" in */*|..*|"") echo "::error::Nom de fichier invalide"; exit 1;; esac
+          mkdir -p w/assets
+          if [ -n "$CONTENU" ]; then printf '%s' "$CONTENU" > "w/assets/$NOM"
+          elif [ -f "preuve/$NOM" ]; then cp "preuve/$NOM" "w/assets/$NOM"
+          else echo "::error::Ni contenu saisi, ni fichier preuve/$NOM dans le dépôt"; exit 1; fi
+          ls -l w/assets
+
+      - name: Construction de l'APK
+        env:
+          PAQUET: ${{ inputs.paquet }}
+        run: |
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          JAR="$ANDROID_HOME/platforms/$(ls "$ANDROID_HOME/platforms" | sort -V | tail -1)/android.jar"
+          echo "BT=$BT" >> $GITHUB_ENV
+          cat > w/AndroidManifest.xml <<XML
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$PAQUET" android:versionCode="1" android:versionName="preuve">
+            <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34"/>
+            <application android:hasCode="false" android:label="Preuve"/>
+          </manifest>
+          XML
+          "$BT/aapt2" link -o w/brut.apk --manifest w/AndroidManifest.xml -I "$JAR" -A w/assets
+          "$BT/zipalign" -f 4 w/brut.apk w/aligne.apk
+
+      - name: Signature avec la clé PWABuilder
+        env:
+          KS: ${{ secrets.PREUVE_KEYSTORE_BASE64 }}
+          KP: ${{ secrets.PREUVE_KEYSTORE_PASSWORD }}
+          KEYP: ${{ secrets.PREUVE_KEY_PASSWORD }}
+          ALIAS: ${{ secrets.PREUVE_KEY_ALIAS }}
+          PAQUET: ${{ inputs.paquet }}
+        run: |
+          if [ -z "$KS" ] || [ -z "$KP" ] || [ -z "$ALIAS" ]; then
+            echo "::error::Secrets PREUVE_KEYSTORE_BASE64, PREUVE_KEYSTORE_PASSWORD, PREUVE_KEY_ALIAS (et PREUVE_KEY_PASSWORD) manquants"; exit 1; fi
+          [ -n "$KEYP" ] || KEYP="$KP"
+          echo "$KS" | base64 -d > w/cle.keystore
+          export KP KEYP
+          "$BT/apksigner" sign --ks w/cle.keystore --ks-pass env:KP --key-pass env:KEYP --ks-key-alias "$ALIAS" --out "preuve-$PAQUET.apk" w/aligne.apk
+          rm -f w/cle.keystore
+          "$BT/apksigner" verify --print-certs "preuve-$PAQUET.apk" | grep -i sha-256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preuve-${{ inputs.paquet }}
+          path: preuve-*.apk
