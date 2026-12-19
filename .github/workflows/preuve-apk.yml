@@ -26,6 +26,9 @@ on:
         required: false
         type: string
 
+permissions:
+  contents: write
+
 jobs:
   preuve:
     runs-on: ubuntu-24.04
@@ -82,3 +85,11 @@ jobs:
         with:
           name: preuve-${{ inputs.paquet }}
           path: preuve-*.apk
+
+      - name: Publication (release « preuve »)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: preuve-${{ inputs.paquet }}
+          name: APK de preuve ${{ inputs.paquet }}
+          prerelease: true
+          files: preuve-*.apk
